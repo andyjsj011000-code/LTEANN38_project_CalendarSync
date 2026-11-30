@@ -1,8 +1,8 @@
-"""Unwired PostgreSQL candidate for login flow and session persistence.
+"""PostgreSQL login-flow and session persistence used by PostgresDatabase.
 
 The factory must return a psycopg 3 transactional context manager with tuple
 rows. Encryption and a stable key are supplied by the caller. This module does
-not initialize or migrate a database and is not ready for deployment.
+not initialize or migrate a database; hosted setup supplies the prepared schema.
 """
 
 import secrets

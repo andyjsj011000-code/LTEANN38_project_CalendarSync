@@ -1,4 +1,4 @@
-"""Unwired PostgreSQL source-cache candidate for delegated ingestion.
+"""PostgreSQL source cache used for delegated ingestion by PostgresDatabase.
 
 The schema keys channel IDs globally and has no tenant column. Callers MUST
 obtain channel IDs from the current user's verified Graph channel list, and

@@ -13,6 +13,8 @@ python -m pytest tests_web --ignore=tests_web/test_beta_package.py -q
 Windows 제한 환경에서는 `python -I -S tools/run_restricted_tests.py`로 기존 웹 테스트를
 실행할 수 있습니다. 베타 ZIP 실행기 테스트는 별도로 `python -m pytest
 tests_web/test_beta_package.py -q`로 실행합니다.
+ZIP의 재현 가능한 빌드·개인 데이터 제외·압축 해제 후 데이터 보존과 Windows 실행기의
+오류 안내를 검사합니다. Windows 전용 두 사례는 다른 운영체제에서 건너뜁니다.
 
 기존 Teams 봇의 명령어 테스트는 임시 SQLite와 테스트 전용 HTTP 전송을 사용합니다.
 GitHub Actions의 품질 검사에서도 아래 명령으로 실행합니다.
@@ -21,6 +23,30 @@ GitHub Actions의 품질 검사에서도 아래 명령으로 실행합니다.
 python -m pip install -r requirements-bot-test.txt
 python -m pytest tests_bot -q
 ```
+
+## CI와 브랜치 보호
+
+| 워크플로 | 필수 작업 이름 | 검사 범위 |
+| --- | --- | --- |
+| Python quality checks | `ruff` | Python 린트와 포맷 |
+| Python quality checks | `types` | 설정된 타입 경계와 동기화 모듈의 독립성 |
+| Python quality checks | `bot-tests` | Teams 봇 회귀 테스트 |
+| Python quality checks | `beta-package` | Windows·Python 3.11의 베타 ZIP과 네이티브 실행기 |
+| CalendarSync PostgreSQL beta checks | `postgres-beta` | JavaScript·웹 테스트와 실제 PostgreSQL 18 통합 검사 |
+
+품질 워크플로는 모든 푸시와 PR에서 실행합니다. PostgreSQL 워크플로는 `oracle` 푸시와
+`oracle` 대상 PR에서 실행하며, 필수 검사가 변경 파일 경로 때문에 건너뛰어지지 않도록
+경로 필터를 사용하지 않습니다. 베타 패키지 검사는 별도의 Windows 작업에서 실행하므로
+Linux 웹 테스트의 패키지 테스트 제외는 유지합니다. 어느 워크플로도 배포하지 않습니다.
+
+저장소 Settings → Branches에서 `oracle` 보호 규칙에 위 다섯 작업을 필수 상태 검사로
+지정하고, 병합 전 최신 기준 브랜치와의 검사를 요구합니다. PR을 통해 병합하도록 하되
+혼자 유지보수할 때 불필요한 승인 대기가 생기지 않도록 필수 승인 수는 0으로 둡니다.
+관리자에게도 같은 규칙을 적용하고 강제 푸시와 브랜치 삭제는 허용하지 않습니다.
+작업 이름을 바꿀 때는 이 표와 보호 규칙을 함께 변경합니다.
+
+브랜치 보호는 저장소 관리자 설정이며 YAML만 수정해서는 적용되지 않습니다.
+필수 검사로 지정하기 전에 해당 작업들이 실제 커밋에서 성공하는지 확인합니다.
 
 ## 기존 Teams 봇 웹훅
 
