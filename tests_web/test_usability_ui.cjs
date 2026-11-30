@@ -1349,21 +1349,31 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
   // A new Classroom snapshot replaces the card without redrawing the agenda.
   {
     const oldTime = Date.UTC(2026,10,7,0,0);
-    let snapshot = {captured_at:oldTime,items:[{kind:'announcement',course:'Science',title:'Old Classroom notice'}]};
+    const event = {id:'classroom-event',title:'Science presentation',course:'Science',kind:'event',
+      start_date:'2026-11-09',end_date:'2026-11-10',time:'16:30',notes:'Bring your poster',
+      url:'https://classroom.google.com/c/science/p/presentation'};
+    let snapshot = {captured_at:oldTime,items:[{kind:'announcement',course:'Science',title:'Old Classroom notice'}],events:[event]};
     const h = harness({overrides:{
       '/api/service':() => response({mode:'test-server',idle_seconds:1800,classroom_enabled:true}),
-      '/api/classroom':() => response({connected:true,snapshot})
+      '/api/classroom':() => response({connected:true,announcement_analysis:true,snapshot})
     }});
     await settle();
     const before = h.elements.app.innerHTML;
-    assert.match(before,/Old Classroom notice/);
+    const card = before.match(/<section class="card classroom-card">[\s\S]*?<\/section>/)[0];
+    assert.match(card,/Science presentation/);
+    assert.match(card,/11월 9일.*11월 10일/);
+    assert.match(card,/16:30/);
+    assert.doesNotMatch(card,/Old Classroom notice/);
+    await h.click({detail:event.id,source:'classroom-event'});
+    assert.match(h.elements.modal.innerHTML,/Bring your poster/);
+    assert.match(h.elements.modal.innerHTML,/href="https:\/\/classroom.google.com\/c\/science\/p\/presentation"/);
     snapshot = {captured_at:oldTime+900000,items:[
       {kind:'announcement',course:'Science',title:'New Classroom notice'},
       {kind:'assignment',course:'Science',title:'New Classroom assignment'}
-    ]};
+    ],events:[{...event,title:'Updated Science presentation'}]};
     await h.advance(30000);
-    assert.match(h.elements.classroomCard.outerHTML,/New Classroom notice/);
-    assert.doesNotMatch(h.elements.classroomCard.outerHTML,/New Classroom assignment/);
+    assert.match(h.elements.classroomCard.outerHTML,/Updated Science presentation/);
+    assert.doesNotMatch(h.elements.classroomCard.outerHTML,/New Classroom notice|New Classroom assignment/);
     assert.match(h.elements.classroomCard.outerHTML,/최근 동기화.*9:15/);
     assert.equal(h.elements.app.innerHTML,before);
     h.visibility(true);
@@ -1374,6 +1384,22 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     await settle();
     await h.advance(0);
     assert.equal(h.requests.at(-1).url,'/api/classroom');
+  }
+  // Extraction availability never falls back to displaying announcement text.
+  for (const [analysis,snapshot,message] of [
+    [false,{captured_at:Date.UTC(2026,10,7),items:[{kind:'announcement',title:'Raw school notice'}]},/AI 일정 추출을 켜면/],
+    [undefined,{captured_at:Date.UTC(2026,10,7),items:[{kind:'announcement',title:'Raw school notice'}]},/일정 추출을 사용할 수 없어요/],
+    [true,null,/일정을 추출하고 있어요/],
+    [true,{captured_at:Date.UTC(2026,10,7),items:[],events:[]},/추출된 일정이 없어요/],
+  ]) {
+    const h = harness({overrides:{
+      '/api/service':() => response({mode:'test-server',idle_seconds:1800,classroom_enabled:true}),
+      '/api/classroom':() => response({connected:true,method:'google',announcement_analysis:analysis,snapshot}),
+    }});
+    await settle();
+    assert.match(h.elements.app.innerHTML,message);
+    assert.doesNotMatch(h.elements.app.innerHTML,/Raw school notice/);
+    assert.equal(writes(h).length,0);
   }
   // My Page offers Google consent to an existing Apps Script user.
   {

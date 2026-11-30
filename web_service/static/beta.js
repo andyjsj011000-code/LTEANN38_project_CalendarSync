@@ -520,7 +520,7 @@
   }
   function row(e) {
     if ((e.source === 'assignment' || e.source === 'classroom') && A) return A.row(e);
-    if (e.source === 'classroom-event') return `<div class="task-row ${e.cancelled ? 'cancelled' : ''}"><span class="assignment-mark">일정</span><button class="task-main" data-detail="${esc(e.id)}" data-source="classroom-event"><span class="task-title">${esc(e.title)}${e.cancelled ? ' · 취소' : ''}</span><span class="task-meta">${esc(e.channel)} · Google Classroom</span></button><span class="task-time">${esc(e.time || '종일')}</span></div>`;
+    if (e.source === 'classroom-event') return `<div class="task-row ${e.cancelled ? 'cancelled' : ''}"><span class="assignment-mark">일정</span><button class="task-main" data-detail="${esc(e.id)}" data-source="classroom-event"><span class="task-title">${esc(e.title)}${e.cancelled ? ' · 취소' : ''}</span><span class="task-meta">${esc(e.channel)} · Google Classroom · ${esc(period(e))}</span></button><span class="task-time">${esc(e.time || '종일')}</span></div>`;
     return `<div class="task-row ${e.source === 'personal' ? 'personal' : ''} ${e.completed ? 'done' : ''} ${e.cancelled ? 'cancelled' : ''}"><input aria-label="${esc(e.title)} 완료" type="checkbox" data-complete="${esc(e.id)}" data-source="${e.source}" ${e.completed ? 'checked' : ''} ${e.cancelled ? 'disabled' : ''}${checkedMotionAttributes(e)}><button class="task-main" data-detail="${esc(e.id)}" data-source="${e.source}"><span class="task-title">${esc(e.title)} ${e.cancelled ? '<span class="badge">취소</span>' : ''}</span><span class="task-meta">${esc(e.channel || '개인 할 일')} · ${esc(e.start_date !== e.end_date ? period(e) : kindName[e.kind] || e.kind)}</span></button><span class="task-time">${esc(e.time || '종일')}</span></div>`;
   }
   function checkedMotionAttributes(item) {
@@ -824,8 +824,12 @@
       body = '마이페이지에서 학교 Google 계정을 연결하면 공지와 과제가 표시돼요.';
     } else if (connection.reauth) {
       body = '마이페이지에서 Google 계정을 다시 연결하면 공지와 과제를 가져올 수 있어요.';
+    } else if (connection.announcement_analysis === false) {
+      body = '마이페이지에서 AI 일정 추출을 켜면 공지에서 찾은 일정이 여기에 표시돼요. <button class="text-button" data-action="profile">추출 설정 보기</button>';
+    } else if (connection.announcement_analysis !== true) {
+      body = '지금은 구글 클래스룸 일정 추출을 사용할 수 없어요. 마이페이지에서 연결 상태를 확인해 주세요.';
     } else if (!connection.snapshot) {
-      body = google ? 'Google Classroom에서 공지와 과제를 가져오고 있어요.'
+      body = google ? '구글 클래스룸 공지에서 일정을 추출하고 있어요.'
         : '최근 동기화 기록이 없어요. Apps Script에서 실행 결과를 확인해 주세요.';
     }
     if (body) body = `<p class="empty" role="status">${body}</p>`;
@@ -833,13 +837,10 @@
       const dateTime = new Intl.DateTimeFormat('ko-KR', {
         dateStyle:'short', timeStyle:'short', timeZone:'Asia/Seoul'
       });
-      const statusOnly = connection.announcement_analysis;
-      const items = statusOnly ? [] : connection.snapshot.items.filter(item => item.kind === 'announcement');
-      const rows = items.map(item => {
-        const link = item.url ? ` <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">원문</a>` : '';
-        return `<div class="upcoming-item"><div class="upcoming-text"><strong>${esc(item.title)}</strong><small>${esc(item.course)} · 공지${link}</small>${item.description ? `<p class="fine">${esc(item.description)}</p>` : ''}</div></div>`;
-      }).join('');
-      body = `<p class="fine muted">최근 동기화 ${esc(dateTime.format(connection.snapshot.captured_at))}</p>${statusOnly ? '' : rows || '<p class="empty">표시할 구글 클래스룸 공지가 없어요.</p>'}`;
+      const items = shownItems(classroomSchedule()).sort((a,b) =>
+        a.start_date.localeCompare(b.start_date) || (a.time || '').localeCompare(b.time || '')
+      );
+      body = `<p class="fine muted">최근 동기화 ${esc(dateTime.format(connection.snapshot.captured_at))}</p>${list(items, filteredEmpty('추출된 일정이 없어요. 새 공지를 동기화하면 다시 확인해요.', classroomSchedule().length))}`;
     }
     return `<section class="card classroom-card"><div class="card-head"><h2>Google Classroom</h2></div><div class="list">${body}</div></section>`;
   }
