@@ -147,6 +147,15 @@ def install_classroom_routes(app, db, require_session, google=None):
             raise HTTPException(403, "The Classroom viewing session has changed")
         return classroom_state(session["user_id"])
 
+    @app.post("/api/classroom/refresh")
+    def refresh_classroom(session=Depends(require_session)):
+        user = session["user_id"]
+        if not db.allow("classroom-refresh:" + user, 5):
+            raise HTTPException(429, "Try again later")
+        if google and google.sync(user, force=True) is False:
+            raise HTTPException(502, "Google Classroom refresh failed")
+        return classroom_state(user)
+
     def raw_state(user_id):
         if google and (status := google.status(user_id)) is not None:
             return status

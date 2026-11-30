@@ -10,6 +10,7 @@ const elements = Object.fromEntries(['app','modal','topbar','account-name','nav-
 elements.modal.close = function(){this.open=false;};
 elements.modal.showModal = function(){this.open=true;};
 let signedIn = true, teamsAssignmentsEnabled = true, resolveAssignments, result = null;
+let waitForClassroom = false, resolveClassroom;
 let calendarExtras = [];
 const now = Date.parse('2026-11-08T05:00:00Z');
 const repost = {id:'event-1',source:'teams',kind:'event',title:'실험실 안전 점검 설명회',
@@ -42,7 +43,10 @@ const context = {
   if(url==='/api/service') data={mode:'test-server',school_login:true,assignments_enabled:teamsAssignmentsEnabled,personal_agenda:true,classroom_enabled:true};
   else if(url==='/api/me'){status=signedIn?200:401;data={id:'student',name:'학생',csrf_token:'csrf'};}
   else if(url.startsWith('/api/assignments')) data=result || await new Promise(r=>{resolveAssignments=r;});
-  else if(url==='/api/classroom') data=classroom;
+  else if(url==='/api/classroom' || url==='/api/classroom/refresh') {
+   if(url.endsWith('/refresh')) assert.equal(options.method,'POST');
+   data=url.endsWith('/refresh') && waitForClassroom ? await new Promise(r=>{resolveClassroom=r;}) : classroom;
+  }
   else if(url==='/api/classroom/google/announcement-analysis') {
    const {enabled} = JSON.parse(options.body);
    const events = enabled ? [{id:'101:21:event',title:'Extracted Classroom schedule',course:'학급',
@@ -112,6 +116,27 @@ const click=dataset=>listeners.click({target:{closest(){return {dataset};}}});
   item('done','2026-11-09',{completed:true,submission_status:'submitted'}),
   item('undated',null,{due_at:null,time:null})
  ]};
+ const beforeRefresh = requests.length;
+ classroom = {...classroom,snapshot:{...classroom.snapshot,captured_at:now+2,items:[
+  {...classroom.snapshot.items[0],submission_status:'submitted'},...classroom.snapshot.items.slice(1)
+ ]}};
+ waitForClassroom = true;
+ const refreshing = click({action:'refresh-assignments'});
+ await flush();
+ assert.match(elements.app.innerHTML,/data-action="refresh-assignments" disabled aria-busy="true"/);
+ const duringRefresh = requests.length;
+ await click({action:'refresh-assignments'});
+ assert.equal(requests.length,duringRefresh);
+ waitForClassroom = false;
+ resolveClassroom(classroom);
+ await refreshing;
+ assert.ok(requests.slice(beforeRefresh).includes('/api/assignments?refresh=true'));
+ assert.ok(requests.slice(beforeRefresh).includes('/api/classroom/refresh'));
+ assert.match(elements.app.innerHTML,/data-action="refresh-assignments"[^>]*>과제 새로고침<\/button>/);
+ assert.doesNotMatch(elements.app.innerHTML,/Classroom updated assignment/);
+ classroom = {...classroom,snapshot:{...classroom.snapshot,captured_at:now+3,items:[
+  {...classroom.snapshot.items[0],submission_status:'working'},...classroom.snapshot.items.slice(1)
+ ]}};
  await click({action:'refresh-assignments'});
  assert.match(elements.app.innerHTML,/&lt;img/);
  assert.ok(!elements.app.innerHTML.includes('<img'));
@@ -223,14 +248,19 @@ const click=dataset=>listeners.click({target:{closest(){return {dataset};}}});
  await click({action:'assignments'});
  assert.doesNotMatch(elements.app.innerHTML,/Classroom updated assignment/);
  result=null;
+ waitForClassroom = true;
  const pending=click({action:'refresh-assignments'});
  await flush();
  const late=resolveAssignments;
  await click({action:'logout'});
  late({items:[item('private-late','2026-11-12')],state:'connected'});
+ resolveClassroom({...classroom,snapshot:{captured_at:now+5,items:[
+  {kind:'assignment',title:'private-classroom-late',course:'학급',submission_status:'working'}
+ ]}});
+ waitForClassroom = false;
  await pending; await flush();
  assert.match(elements.app.innerHTML,/Microsoft 로그인/);
- assert.ok(!elements.app.innerHTML.includes('private-late'));
+ assert.doesNotMatch(elements.app.innerHTML,/private-late|private-classroom-late/);
 
  const afterLogout = requests.length;
  signedIn = true;
@@ -241,7 +271,15 @@ const click=dataset=>listeners.click({target:{closest(){return {dataset};}}});
  assert.equal(elements['nav-assignments'].hidden,false);
  await click({action:'assignments'});
  assert.match(elements.app.innerHTML,/Classroom November assignment/);
- assert.doesNotMatch(elements.app.innerHTML,/data-action="refresh-assignments"|Teams 과제 연결하기/);
+ assert.match(elements.app.innerHTML,/data-action="refresh-assignments"[^>]*>과제 새로고침<\/button>/);
+ assert.doesNotMatch(elements.app.innerHTML,/Teams 과제 연결하기/);
+ const beforeClassroomRefresh = requests.length;
+ classroom = {...classroom,snapshot:{...classroom.snapshot,captured_at:now+4,items:[
+  {...classroom.snapshot.items[0],title:'Classroom manual refresh'},...classroom.snapshot.items.slice(1)
+ ]}};
+ await click({action:'refresh-assignments'});
+ assert.ok(requests.slice(beforeClassroomRefresh).includes('/api/classroom/refresh'));
+ assert.match(elements.app.innerHTML,/Classroom manual refresh/);
  assert.ok(!requests.slice(afterLogout).some(url => url.startsWith('/api/assignments')));
  console.log('Assignments UI: independent loading, consent, status tabs, escaping, calendar, details and logout race passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
