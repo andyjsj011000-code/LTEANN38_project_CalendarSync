@@ -32,7 +32,7 @@
   let plannerStatus = null, statusRequest = null, statusReadAt = 0, statusRevision = 0;
   let trashItems = [], undoTrash = null, draftRestoring = false, taskMissing = false, taskFormRevision = 0;
   const S = {me: null, view: 'today', day: '', month: '', selected: '', today: null, items: [], upcoming: [], channels: [], prefs: null, busy: false, loading: false, loadError: false, epoch: 0};
-  S.assignments = {items:[],state:'idle'}; S.assignmentFilter = 'upcoming';
+  S.assignments = {items:[],state:'idle'}; S.assignmentFilter = 'upcoming'; S.assignmentRefreshing = false;
   S.listFilters = L?.createState() || {query:'',unfinishedOnly:false};
   S.calendarSource = 'all';
   S.classroom = null;
@@ -152,7 +152,7 @@
     S.profilePush = null; S.profileConnection = undefined;
     if (S.view === 'profile') S.view = 'today';
     assignmentRequest?.abort(); assignmentRequest = null; assignmentSequence++;
-    S.assignments = {items:[],state:'idle'}; S.assignmentFilter = 'upcoming';
+    S.assignments = {items:[],state:'idle'}; S.assignmentFilter = 'upcoming'; S.assignmentRefreshing = false;
     stopClassroomRefresh(); S.classroom = null; classroomRevision++;
     taskDrafts?.reset(); draftUi = null; plannerStatus = null; statusRequest?.abort(); statusRequest = null; statusReadAt = 0; statusRevision++;
     trashItems = []; undoTrash = null; draftRestoring = false; taskMissing = false; taskFormRevision++;
@@ -334,18 +334,21 @@
     if (!canRefreshClassroom() || classroomTimer !== null || classroomRequest) return;
     classroomTimer = setTimeout(refreshClassroom, delay);
   }
-  async function refreshClassroom() {
+  async function refreshClassroom(force = false) {
+    if (force) {stopClassroomRefresh(); classroomRevision++;}
     classroomTimer = null;
     if (!canRefreshClassroom() || expireIdle()) return;
-    if (activeLoad || S.busy) {scheduleClassroomRefresh(); return;}
+    if ((!force && activeLoad) || S.busy) {scheduleClassroomRefresh(); return;}
     const epoch = authEpoch, version = classroomRevision;
     const controller = new AbortController(); classroomRequest = controller;
     const current = () => activeView(epoch) && version === classroomRevision &&
       !controller.signal.aborted && canRefreshClassroom() && !expireIdle();
     try {
-      const value = await api('/api/classroom', {signal:controller.signal, timeout:15000});
+      const value = await api(force ? '/api/classroom/refresh' : '/api/classroom', {
+        ...(force ? {method:'POST'} : {}), signal:controller.signal, timeout:force ? 95000 : 15000
+      });
       if (!current()) return;
-      if (S.classroom?.connected === value.connected && S.classroom?.method === value.method &&
+      if (!force && S.classroom?.connected === value.connected && S.classroom?.method === value.method &&
           S.classroom?.reauth === value.reauth &&
           S.classroom?.announcement_analysis === value.announcement_analysis &&
           S.classroom?.snapshot?.captured_at === value.snapshot?.captured_at &&
@@ -361,7 +364,10 @@
         if (upcoming && S.today) upcoming.outerHTML = todayUpcoming();
       }
     } catch (error) {
-      if (current() && [401,403].includes(error.status)) failure(error);
+      if (current()) {
+        if ([401,403].includes(error.status)) failure(error);
+        else if (force && error.name !== 'AbortError') toast('Google Classroom 과제를 새로고침하지 못했어요. 잠시 후 다시 시도해 주세요.', true);
+      }
     } finally {
       if (classroomRequest === controller) {
         classroomRequest = null;
@@ -507,6 +513,13 @@
       if (assignmentRequest === controller) assignmentRequest = null;
       if (activeView(epoch) && sequence === assignmentSequence) render();
     }
+  }
+  async function refreshAssignments() {
+    if (!assignmentsEnabled() || S.assignmentRefreshing) return;
+    const epoch = authEpoch;
+    S.assignmentRefreshing = true; render();
+    try {await Promise.all([loadAssignments(true), refreshClassroom(true)]);}
+    finally {if (activeView(epoch)) {S.assignmentRefreshing = false; render();}}
   }
   function assignmentToday() {
     if (!assignmentsEnabled()) return '';
@@ -739,7 +752,7 @@
     rememberQuickDraft();
     if (S.me && listControls?.isComposing()) return;
     const key = JSON.stringify(S.me && S.view === 'profile' ? ['profile',S.me.id,profileState()]
-      : [S.me?.id,S.me?.name,S.view,S.day,S.month,S.selected,S.today,S.items,S.upcoming,S.channels,S.prefs,S.connection,S.teamsUnverified,S.ready,S.partErrors,reviewItems,S.pendingMonth,S.syncing,S.syncMessage,S.listFilters,S.calendarSource,S.assignments,S.assignmentFilter,S.classroom,plannerStatus,!!draftUi?.available,undoTrash?.id]);
+      : [S.me?.id,S.me?.name,S.view,S.day,S.month,S.selected,S.today,S.items,S.upcoming,S.channels,S.prefs,S.connection,S.teamsUnverified,S.ready,S.partErrors,reviewItems,S.pendingMonth,S.syncing,S.syncMessage,S.listFilters,S.calendarSource,S.assignments,S.assignmentFilter,S.assignmentRefreshing,S.classroom,plannerStatus,!!draftUi?.available,undoTrash?.id]);
     if (key === lastRenderKey) {updateRefreshStatus(); updateSyncStatus(); return;}
     const searchFocus = listControls?.captureFocus();
     const input = $('#quick-form')?.elements?.title;
@@ -785,7 +798,7 @@
       const connect = teamsAssignmentsEnabled()
         ? '/auth/login?assignments=1' + (S.connection?.background_enabled === true ? '&background=1' : '')
         : '';
-      const snapshot = {...S.assignments,items:[...(S.assignments.items || []),...classroomAssignments()]};
+      const snapshot = {...S.assignments,loading:S.assignmentRefreshing || S.assignments.loading,items:[...(S.assignments.items || []),...classroomAssignments()]};
       root.innerHTML = A.render(snapshot,S.assignmentFilter,connect,Date.now(),S.service?.classroom_enabled); return;
     }
     if (!S.today) return renderLoadState();
@@ -1331,7 +1344,7 @@
       if (plannerEnabled() && action === 'draft-discard') {if (confirm('서버의 임시저장을 지울까요? 현재 입력은 유지돼요.')) {const result = await taskDrafts?.discard(); if (result?.ok) toast('서버의 임시저장을 지웠어요.');} return;}
       if (button.dataset.changeDecision !== undefined) {const item = reviewDialogItems.get(button.dataset.changeId); if (!item) return; return mutate(() => api('/api/changes/'+encodeURIComponent(item.id),{method:'POST',body:{accept:button.dataset.changeDecision==='accept'}}),'변경사항을 처리했어요.');}
       if (button.dataset.assignmentFilter && assignmentsEnabled()) {S.assignmentFilter = ['upcoming','overdue','completed','all'].includes(button.dataset.assignmentFilter) ? button.dataset.assignmentFilter : 'upcoming'; render(); return;}
-      if (action === 'refresh-assignments') return await loadAssignments(true);
+      if (action === 'refresh-assignments') return await refreshAssignments();
       if (action === 'classroom-courses') return showClassroomCourses();
       if (action === 'classroom-course-visibility') return await changeClassroomCourse(button.dataset.courseKey);
       if (action === 'classroom-analysis') return classroomAnalysisDialog();

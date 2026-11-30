@@ -521,17 +521,23 @@ class GoogleClassroom:
                 return True
         raise HTTPException(409, "Classroom connection changed; try again")
 
-    def sync(self, user, access=None):
+    def sync(self, user, access=None, *, force=False):
         analysis_deadline = time.monotonic() + 80
         now = int(self.db.clock())
-        lease = now + _CLAIM_SECONDS
+        # Negative deadlines mark in-flight reads; positive values schedule the next read.
+        lease = -(now + _CLAIM_SECONDS)
         rows = self._execute(
-            """UPDATE web_classroom_google SET next_sync_at=%s WHERE user_id=%s AND state='connected'
-            AND next_sync_at<=%s AND user_id IN (SELECT id FROM web_users WHERE active=1)
+            """UPDATE web_classroom_google SET next_sync_at=%s
+            WHERE user_id=%s AND state='connected' AND (
+                (next_sync_at>=0 AND (next_sync_at<=%s OR %s=1))
+                OR (next_sync_at<0 AND next_sync_at>=%s))
+            AND user_id IN (SELECT id FROM web_users WHERE active=1)
             RETURNING connection_id,credential_blob,snapshot_blob""",
             lease,
             user,
             now,
+            int(force),
+            -now,
         )
         if not rows:
             return
@@ -617,13 +623,16 @@ class GoogleClassroom:
         except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError, AttributeError):
             # The reservation allows a retry after two minutes without overwriting a good snapshot.
             self.db.audit("classroom_google_sync_failed", "classroom")
+            return False
 
     def tick(self):
         for (user,) in self._execute(
             """SELECT g.user_id FROM web_classroom_google g JOIN web_users u ON u.id=g.user_id
-            WHERE g.state='connected' AND g.next_sync_at<=%s AND u.active=1
-            ORDER BY g.next_sync_at,g.user_id LIMIT 5""",
+            WHERE g.state='connected' AND (
+                g.next_sync_at BETWEEN 0 AND %s OR g.next_sync_at BETWEEN %s AND -1)
+            AND u.active=1 ORDER BY ABS(g.next_sync_at),g.user_id LIMIT 5""",
             int(self.db.clock()),
+            -int(self.db.clock()),
         ):
             self.sync(user)
 

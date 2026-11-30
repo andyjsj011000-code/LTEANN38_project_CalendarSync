@@ -138,6 +138,7 @@ def test_google_connection_reads_classroom_and_preserves_the_existing_connection
     assignment = "First assignment"
     submission_state = "CREATED"
     extracted_prompts = []
+    overlapping_refresh = []
 
     class Extractor:
         configured = True
@@ -183,6 +184,8 @@ def test_google_connection_reads_classroom_and_preserves_the_existing_connection
                     },
                 )
             assert fields["refresh_token"] == ["private-refresh"]
+            if overlapping_refresh:
+                app.state.classroom_google.sync(overlapping_refresh.pop(), force=True)
             return httpx.Response(200, json={"access_token": "refreshed-access"})
         assert request.url.host == "classroom.googleapis.com"
         assert request.headers["authorization"] in {
@@ -307,14 +310,30 @@ def test_google_connection_reads_classroom_and_preserves_the_existing_connection
             == "/?classroom=failed"
         )
         assert len(token_calls) == 1
-        server.now[0] += 901
+        # Manual refresh must not start another collection while one is running.
+        server.now[0] += 780
+        overlapping_refresh.append(client.get("/api/me").json()["id"])
         assignment = "New assignment"
         submission_state = "TURNED_IN"
-        app.state.classroom_google.tick()
+        with TestClient(app, base_url=settings.origin, cookies=client.cookies) as no_csrf:
+            assert no_csrf.post("/api/classroom/refresh").status_code == 403
+        refreshed = client.post("/api/classroom/refresh")
+        assert refreshed.status_code == 200
+        assert refreshed.json()["snapshot"]["items"][1]["title"] == assignment
         item = client.get("/api/classroom").json()["snapshot"]["items"][1]
         assert item["title"] == assignment
         assert item["submission_status"] == "submitted"
         assert len(token_calls) == 2
+        good_client_factory = app.state.classroom_google.client_factory
+        app.state.classroom_google.client_factory = lambda: httpx.Client(
+            transport=httpx.MockTransport(lambda request: httpx.Response(503))
+        )
+        assert client.post("/api/classroom/refresh").status_code == 502
+        assert client.get("/api/classroom").json()["snapshot"]["items"][1] == item
+        app.state.classroom_google.client_factory = good_client_factory
+        server.now[0] += 121
+        app.state.classroom_google.tick()
+        assert len(token_calls) == 3
         analysis = "/api/classroom/google/announcement-analysis"
         assert client.put(analysis, json={"enabled": True}).json() == {"enabled": True}
         opted_in = client.get("/api/classroom").json()
