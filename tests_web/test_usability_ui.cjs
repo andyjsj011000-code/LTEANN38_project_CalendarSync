@@ -780,10 +780,10 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
   // An empty confirmed snapshot is still described as being checked until metadata arrives.
   {
     const settings=deferred(), h=harness({overrides:{'/api/today':()=>response({date:'2026-11-07',teams:[],personal:[]}),'/api/settings':()=>settings.promise}}); await settle();
-    assert.match(h.elements.app.innerHTML,/Teams 일정을 확인하는 대로/);
+    assert.match(h.elements.app.innerHTML,/학교 일정을 확인 중이에요/);
     assert.doesNotMatch(h.elements.app.innerHTML,/다시 로그인|확인 필요/);
     settings.resolve(response({preferences:{disabled_kinds:[]},connection:{state:'connected',ingestion_pending:true}})); await settle();
-    assert.match(h.elements.app.innerHTML,/Teams 일정을 확인하는 대로/);
+    assert.match(h.elements.app.innerHTML,/학교 일정을 확인 중이에요/);
     assert.doesNotMatch(h.elements.app.innerHTML,/오늘은 Teams 일정이 없어요/);
   }
   // Partial rendering still treats a later metadata 403 as loss of the whole private session.
@@ -1010,7 +1010,7 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     const full=deferred(), task=personalTask();
     const h=harness({overrides:{'/api/service':personalService,'/api/personal/today':()=>response({date:'2026-11-07',personal:[task]}),'/api/today':()=>full.promise}});await settle();
     assert.match(h.elements.app.innerHTML,/Personal first result/);assert.match(h.elements.app.innerHTML,/학교 일정 <span class="count">확인 중/);
-    assert.match(h.elements.app.innerHTML,/role="status">Teams 일정을 확인하는 대로/);assert.match(h.elements.app.innerHTML,/개인 할 일 기준/);
+    assert.match(h.elements.app.innerHTML,/role="status">학교 일정을 확인 중이에요/);assert.match(h.elements.app.innerHTML,/개인 할 일 기준/);
     assert.doesNotMatch(h.elements.app.innerHTML,/오늘의 Teams 일정이 없어요|data-load-state|다시 로그인/);
     assert.equal(h.requests.filter(r=>r.url.startsWith('/api/calendar?')).length,0);
     await h.click({action:'new'});assert.equal(h.elements.modal.open,true);h.elements.modal.innerHTML+='<textarea>Draft before Teams arrives</textarea>';
