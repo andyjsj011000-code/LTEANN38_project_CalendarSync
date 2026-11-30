@@ -48,9 +48,7 @@ class ServerIntegration(SchoolIntegration):
         self._collection_proofs: dict[str, PreparedCollection] = {}
         self.notification_runtime = None
         self.device_cookie = (
-            "__Host-calendarsync_device"
-            if settings.secure_cookies
-            else "calendarsync_device"
+            "__Host-calendarsync_device" if settings.secure_cookies else "calendarsync_device"
         )
 
     @property
@@ -60,8 +58,7 @@ class ServerIntegration(SchoolIntegration):
     @property
     def shared_ingestion_enabled(self):
         return bool(
-            getattr(self.db, "shared_ingestion_enabled", False)
-            and hasattr(self.source, "collect")
+            getattr(self.db, "shared_ingestion_enabled", False) and hasattr(self.source, "collect")
         )
 
     # 장치 정보와 DB의 권한 증명이 여전히 유효할 때만 이전 채널 경로를 재사용한다.
@@ -72,9 +69,7 @@ class ServerIntegration(SchoolIntegration):
             return None
         if any(prepared["device"][key] != device[key] for key in prepared["device"]):
             return None
-        proof: PermissionSnapshot = self.db.teams_read_proof(
-            device["user_id"], device["tenant_id"]
-        )
+        proof: PermissionSnapshot = self.db.teams_read_proof(device["user_id"], device["tenant_id"])
         if (
             proof["state"] not in {"connected", "checking"}
             or proof["checked_at"] + self.settings.access_seconds <= self.db.clock()
@@ -158,22 +153,17 @@ class ServerIntegration(SchoolIntegration):
             self.db.revoke_device(device["id_hash"], session["user_id"])
 
     def explicit_logout(self, session):
-        self.db.revoke_device(
-            self.db.session_device(session)["id_hash"], session["user_id"]
-        )
+        self.db.revoke_device(self.db.session_device(session)["id_hash"], session["user_id"])
 
     def status(self, session):
         result = super().status(session)
-        readiness = (
-            self._teams_readiness(session) if self.shared_ingestion_enabled else None
-        )
+        readiness = self._teams_readiness(session) if self.shared_ingestion_enabled else None
         if readiness is not None:
             result.update(
                 state=readiness["state"],
                 teams_verified=readiness["verified"],
                 retryable=readiness["retryable"],
-                retain_teams_snapshot=not readiness["verified"]
-                and readiness["retryable"],
+                retain_teams_snapshot=not readiness["verified"] and readiness["retryable"],
             )
         try:
             device = self.db.session_device(session)
@@ -186,11 +176,7 @@ class ServerIntegration(SchoolIntegration):
                 "push_registered": False,
                 "ingestion_pending": False,
             }
-        pending = (
-            self.db.ingestion_pending(device)
-            if self.shared_ingestion_enabled
-            else False
-        )
+        pending = self.db.ingestion_pending(device) if self.shared_ingestion_enabled else False
         return {
             **result,
             "mode": "test-server",
@@ -243,9 +229,7 @@ class ServerIntegration(SchoolIntegration):
             result = self.status(session)
             if result["state"] == "checking":
                 result["ingestion"] = {"state": "busy"}
-            elif result["state"] == "connected" and self.db.request_ingestion(
-                device["id_hash"]
-            ):
+            elif result["state"] == "connected" and self.db.request_ingestion(device["id_hash"]):
                 # Durable due-device scheduling survives a lost response or
                 # process restart; the response task simply starts it sooner.
                 if background_tasks is not None:
@@ -274,9 +258,7 @@ class ServerIntegration(SchoolIntegration):
             channels = self.db.channels(session["user_id"], session["tenant_id"])
             proof = self.db.sync_status(session["user_id"])
             channel_ids = frozenset(channel["id"] for channel in channels)
-            coherent = all(
-                before.get(key) == proof.get(key) for key in ("state", "checked_at")
-            )
+            coherent = all(before.get(key) == proof.get(key) for key in ("state", "checked_at"))
         state = proof["state"]
         if state not in PermissionPending.STATES:
             state = "verification_failed"
@@ -285,16 +267,13 @@ class ServerIntegration(SchoolIntegration):
         # A freshly verified zero-channel result is authoritative. A checking
         # result needs at least one existing, still-unexpired channel proof.
         verified = bool(
-            coherent
-            and fresh
-            and (state == "connected" or (state == "checking" and channel_ids))
+            coherent and fresh and (state == "connected" or (state == "checking" and channel_ids))
         )
         return {
             "state": state,
             "verified": verified,
             "retryable": (not verified or state == "checking")
-            and state
-            not in {"reauth_required", "account_not_allowed", "source_not_configured"},
+            and state not in {"reauth_required", "account_not_allowed", "source_not_configured"},
             "channels": frozenset(channel_ids),
         }
 
@@ -303,9 +282,7 @@ class ServerIntegration(SchoolIntegration):
             state=readiness["state"],
             retryable=readiness["retryable"] or readiness["verified"],
             retain_snapshot=readiness["retryable"] or readiness["verified"],
-            snapshot_channels=(
-                sorted(readiness["channels"]) if readiness["verified"] else None
-            ),
+            snapshot_channels=(sorted(readiness["channels"]) if readiness["verified"] else None),
         )
 
     def require_permission_ready(self, session):
@@ -335,9 +312,7 @@ class ServerIntegration(SchoolIntegration):
             request.cookies.get(self.session_cookie), self.settings.idle_seconds
         )
         if not checked:
-            raise HTTPException(
-                401, "Viewing session expired; device notifications remain linked"
-            )
+            raise HTTPException(401, "Viewing session expired; device notifications remain linked")
         if not self.db.allow("api:" + session["user_id"], 300):
             raise HTTPException(429, "Too many requests")
         path = request.url.path
@@ -354,8 +329,7 @@ class ServerIntegration(SchoolIntegration):
                 self.shared_ingestion_enabled
                 and request.method == "GET"
                 and (
-                    path
-                    in {"/api/today", "/api/calendar", "/api/hidden", "/api/changes"}
+                    path in {"/api/today", "/api/calendar", "/api/hidden", "/api/changes"}
                     or path.startswith(("/api/events/", "/api/changes/"))
                 )
             ):
@@ -379,9 +353,7 @@ class ServerIntegration(SchoolIntegration):
             for device in self.db.due_devices(3):
                 self.db.defer_device(device["id_hash"], 60)
                 # In injected notification mode, do not poll Graph on the timer.
-                if self.notification_runtime is None or not hasattr(
-                    self.source, "collect"
-                ):
+                if self.notification_runtime is None or not hasattr(self.source, "collect"):
                     self.run_sync(device, ingest=device["ingest_at"] <= self.db.clock())
                 current = self.db.device(device["id_hash"])
                 if current and current["state"] != "reauth_required":
@@ -423,9 +395,7 @@ def create_test_server(
         components.graph,
         components.source,
     )
-    integration = ServerIntegration(
-        settings, db, provider, graph, source, components.sender
-    )
+    integration = ServerIntegration(settings, db, provider, graph, source, components.sender)
     integration.notification_runtime = notification_runtime
     static = Path(__file__).with_name("static")
     app = create_app(
@@ -441,15 +411,11 @@ def create_test_server(
     if integration.assignments_enabled:
         from .assignments import AssignmentGraph, AssignmentService
 
-        assignment_graph = AssignmentGraph(
-            client_factory=getattr(graph, "client_factory", None)
-        )
-        app.state.assignments = AssignmentService(
-            db, integration.tokens, assignment_graph
-        )
+        assignment_graph = AssignmentGraph(client_factory=getattr(graph, "client_factory", None))
+        app.state.assignments = AssignmentService(db, integration.tokens, assignment_graph)
         app.state.assignments.initialize()
     if notification_runtime is not None:
-        # Explicit injection only: the default entry point is not ready for deployment.
+        # Notification webhooks are registered only for an explicitly injected runtime.
         from .notification_webhook import create_notification_router
 
         app.include_router(create_notification_router(notification_runtime.inbox))
@@ -459,9 +425,7 @@ def create_test_server(
     if settings.google_classroom_configured and not preview:
         from .classroom_google import GoogleClassroom, install_google_classroom
 
-        classroom_google = GoogleClassroom(
-            settings, db, getattr(source, "extractor", None)
-        )
+        classroom_google = GoogleClassroom(settings, db, getattr(source, "extractor", None))
         app.state.classroom_google = classroom_google
         install_google_classroom(app, classroom_google, require)
 
@@ -471,9 +435,7 @@ def create_test_server(
 
     @app.exception_handler(Exception)
     async def failed(request, error):
-        return JSONResponse(
-            {"detail": "Request failed; check service status"}, status_code=500
-        )
+        return JSONResponse({"detail": "Request failed; check service status"}, status_code=500)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -499,9 +461,7 @@ def create_test_server(
 
         tasks = []
         if worker:
-            extra_tick = (
-                notification_runtime.tick if notification_runtime is not None else None
-            )
+            extra_tick = notification_runtime.tick if notification_runtime is not None else None
             tasks.append(asyncio.create_task(loop(integration.tick, extra_tick)))
             if classroom_google is not None:
                 tasks.append(asyncio.create_task(loop(classroom_google.tick)))

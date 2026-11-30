@@ -1,4 +1,4 @@
-"""Unwired PostgreSQL candidate for encrypted user preference persistence.
+"""PostgreSQL encrypted user preferences used by PostgresChannels.
 
 The caller must authenticate the user. Reminder writes recheck the target in
 the same transaction; the full event facade supplies Teams permission locks.

@@ -1,4 +1,4 @@
-"""Unwired PostgreSQL candidate for channel and user preferences.
+"""PostgreSQL channel and user preferences used by PostgresEvents.
 
 The connection factory supplies a psycopg 3 transactional context manager with
 tuple rows. Channel access records are time-limited hints; live Graph access

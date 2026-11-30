@@ -2,8 +2,8 @@
 
 The caller supplies transactional psycopg 3 connections with tuple rows and a
 pre-provisioned isolated web schema. initialize() validates only; it does not
-create, alter or migrate tables. The normal hosted entry point remains blocked
-until real PostgreSQL and deployment checks have passed.
+create, alter or migrate tables. hosted.create_hosted_app explicitly selects
+this adapter; the default SQLite entry point remains unchanged.
 """
 
 import hashlib

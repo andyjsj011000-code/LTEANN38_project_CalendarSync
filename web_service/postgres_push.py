@@ -1,9 +1,9 @@
-"""Unwired PostgreSQL push storage with explicit delivery lease tokens.
+"""PostgreSQL push storage with explicit delivery lease tokens.
 
 Factories provide psycopg 3 transactional context managers with tuple rows.
 All mutations use the user -> device -> subscription -> delivery lock order;
-revocation and other writers must use that same protocol before integration.
-Requires the draft web_deliveries.lease_token column. This module does not
+revocation and other writers must preserve that shared lock protocol.
+Requires the web_deliveries.lease_token column. This module does not
 initialize a schema or connect to a live database. SQL-shim tests do not prove
 PostgreSQL concurrency behavior. A successful claim is not permission to send
 after revocation; the caller should recheck its device before an external send.

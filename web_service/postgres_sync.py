@@ -1,10 +1,11 @@
-"""Unwired PostgreSQL candidate for device snapshot synchronization.
+"""PostgreSQL device snapshot synchronization used by PostgresDatabase.
 
-Requires the draft ``web_school_sync.lease_token`` column; existing databases
-need an explicit migration before integration. ``begin_sync`` returns an opaque
+Requires the ``web_school_sync.lease_token`` column; older schemas
+need an explicit upgrade before use. ``begin_sync`` returns an opaque
 token, never a timestamp. psycopg 3 transactional context managers with tuple
 rows and caller-owned encryption are required. No network/schema initialization
-occurs here. PostgreSQL concurrency has not been validated by the SQLite tests.
+occurs here. Concurrency requires the dedicated PostgreSQL integration tests;
+SQLite tests alone do not validate it.
 
 All writers must share the user -> device -> sync row lock order used here and
 by PostgresDevices. Shared channels/events are locked in sorted identity order.

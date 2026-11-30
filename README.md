@@ -68,9 +68,11 @@ pytest fixture를 다른 테스트 모듈에서 가져올 때는 `from module im
 명시적으로 다시 내보내 자동 정리로 삭제되지 않도록 합니다.
 
 GitHub Actions의 **Python quality checks**가 푸시와 PR에서 린팅·포맷·설정된 타입 경계를 검사합니다.
+같은 워크플로에서 봇 회귀 테스트와 Python 3.11 기반 Windows 베타 ZIP·실행기 테스트도 실행합니다.
 기존 **CalendarSync PostgreSQL beta checks**는 `oracle` 푸시와 `oracle` 대상 PR에서
 화면 로직·웹 API·임시 PostgreSQL 18 통합 테스트를 실행합니다. 두 검사 모두 배포를 실행하지 않습니다.
-검사 실패를 병합 차단 조건으로 강제하려면 저장소 브랜치 보호 설정에서 해당 검사를 필수로 지정합니다.
+필수 검사가 변경 파일 경로 때문에 대기 상태로 남지 않도록 `oracle` 웹 CI에는 경로 필터를 두지 않습니다.
+브랜치 보호에서 지정할 필수 작업과 설정은 [개발 검사 안내](docs/DEVELOPMENT.md#ci와-브랜치-보호)를 따릅니다.
 
 실제 PostgreSQL 통합 검사는 테스트용 DB와
 `CALENDARSYNC_DISPOSABLE_POSTGRES_DSN`, `CALENDARSYNC_ALLOW_TEMP_SCHEMA=yes`가 필요합니다.

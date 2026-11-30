@@ -1,8 +1,8 @@
-"""Unwired PostgreSQL candidate for encrypted device credentials.
+"""PostgreSQL encrypted device credentials used by PostgresDatabase.
 
 Factories supply psycopg 3 transactional context managers with tuple rows.
-All mutations lock the user row before the device row. Future deactivation,
-sync commit and bulk logout paths must share that protocol before integration.
+All mutations lock the user row before the device row. Deactivation,
+sync commit and bulk logout paths must preserve that shared lock protocol.
 This module neither initializes a schema nor connects to any live database.
 """
 

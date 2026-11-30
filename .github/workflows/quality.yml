@@ -64,3 +64,22 @@ jobs:
         run: python -m pip install -r requirements-bot-test.txt
       - name: Run Teams bot command regression tests
         run: python -m pytest tests_bot -q
+
+  beta-package:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install package test dependencies
+        run: python -m pip install -r requirements-web.txt
+      - name: Check the beta archive and native Windows launcher
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: python -m pytest tests_web/test_beta_package.py -q -p no:cacheprovider

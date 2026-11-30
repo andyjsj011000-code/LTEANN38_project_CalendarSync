@@ -1,4 +1,4 @@
-"""Unwired PostgreSQL event, calendar and source-review repository.
+"""PostgreSQL event, calendar and source-review repository used by PostgresDatabase.
 
 Factories must provide transactional psycopg 3 context managers with tuple
 rows. Mutations lock user -> access proof -> event -> review/state. Callers

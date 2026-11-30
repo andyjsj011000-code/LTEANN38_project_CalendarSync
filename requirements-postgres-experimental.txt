@@ -1,5 +1,5 @@
-# Explicit experimental direct-ingestion / disposable PostgreSQL tests only.
-# The hosted entry point remains blocked until real integration is verified.
+# Dependencies for the explicit PostgreSQL hosted factory and disposable tests.
+# The default SQLite entry point does not select this adapter automatically.
 -r requirements-web.txt
 pywebpush>=2.1,<3
 psycopg[binary]>=3.2,<4
