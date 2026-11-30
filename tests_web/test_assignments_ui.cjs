@@ -11,6 +11,7 @@ elements.modal.close = function(){this.open=false;};
 elements.modal.showModal = function(){this.open=true;};
 let signedIn = true, teamsAssignmentsEnabled = true, resolveAssignments, result = null;
 let waitForClassroom = false, resolveClassroom;
+let waitForClassroomRead = false, resolveClassroomRead;
 let calendarExtras = [];
 const now = Date.parse('2026-11-08T05:00:00Z');
 const repost = {id:'event-1',source:'teams',kind:'event',title:'실험실 안전 점검 설명회',
@@ -45,7 +46,8 @@ const context = {
   else if(url.startsWith('/api/assignments')) data=result || await new Promise(r=>{resolveAssignments=r;});
   else if(url==='/api/classroom' || url==='/api/classroom/refresh') {
    if(url.endsWith('/refresh')) assert.equal(options.method,'POST');
-   data=url.endsWith('/refresh') && waitForClassroom ? await new Promise(r=>{resolveClassroom=r;}) : classroom;
+   data=url==='/api/classroom' && waitForClassroomRead ? await new Promise(r=>{resolveClassroomRead=r;}) :
+    url.endsWith('/refresh') && waitForClassroom ? await new Promise(r=>{resolveClassroom=r;}) : classroom;
   }
   else if(url==='/api/classroom/google/announcement-analysis') {
    const {enabled} = JSON.parse(options.body);
@@ -273,12 +275,21 @@ const click=dataset=>listeners.click({target:{closest(){return {dataset};}}});
  assert.match(elements.app.innerHTML,/Classroom November assignment/);
  assert.match(elements.app.innerHTML,/data-action="refresh-assignments"[^>]*>과제 새로고침<\/button>/);
  assert.doesNotMatch(elements.app.innerHTML,/Teams 과제 연결하기/);
+ const staleClassroom = classroom;
+ waitForClassroomRead = true;
+ const backgroundRefresh = click({action:'refresh'});
+ await flush();
+ assert.equal(typeof resolveClassroomRead,'function');
  const beforeClassroomRefresh = requests.length;
  classroom = {...classroom,snapshot:{...classroom.snapshot,captured_at:now+4,items:[
   {...classroom.snapshot.items[0],title:'Classroom manual refresh'},...classroom.snapshot.items.slice(1)
  ]}};
  await click({action:'refresh-assignments'});
  assert.ok(requests.slice(beforeClassroomRefresh).includes('/api/classroom/refresh'));
+ assert.match(elements.app.innerHTML,/Classroom manual refresh/);
+ waitForClassroomRead = false;
+ resolveClassroomRead(staleClassroom);
+ await backgroundRefresh;
  assert.match(elements.app.innerHTML,/Classroom manual refresh/);
  assert.ok(!requests.slice(afterLogout).some(url => url.startsWith('/api/assignments')));
  console.log('Assignments UI: independent loading, consent, status tabs, escaping, calendar, details and logout race passed.');

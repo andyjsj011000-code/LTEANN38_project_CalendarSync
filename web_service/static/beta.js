@@ -335,7 +335,7 @@
     classroomTimer = setTimeout(refreshClassroom, delay);
   }
   async function refreshClassroom(force = false) {
-    if (force) stopClassroomRefresh();
+    if (force) {stopClassroomRefresh(); classroomRevision++;}
     classroomTimer = null;
     if (!canRefreshClassroom() || expireIdle()) return;
     if ((!force && activeLoad) || S.busy) {scheduleClassroomRefresh(); return;}
