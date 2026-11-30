@@ -1009,7 +1009,7 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
   {
     const full=deferred(), task=personalTask();
     const h=harness({overrides:{'/api/service':personalService,'/api/personal/today':()=>response({date:'2026-11-07',personal:[task]}),'/api/today':()=>full.promise}});await settle();
-    assert.match(h.elements.app.innerHTML,/Personal first result/);assert.match(h.elements.app.innerHTML,/Teams 일정 <span class="count">확인 중/);
+    assert.match(h.elements.app.innerHTML,/Personal first result/);assert.match(h.elements.app.innerHTML,/학교 일정 <span class="count">확인 중/);
     assert.match(h.elements.app.innerHTML,/role="status">Teams 일정을 확인하는 대로/);assert.match(h.elements.app.innerHTML,/개인 할 일 기준/);
     assert.doesNotMatch(h.elements.app.innerHTML,/오늘의 Teams 일정이 없어요|data-load-state|다시 로그인/);
     assert.equal(h.requests.filter(r=>r.url.startsWith('/api/calendar?')).length,0);
@@ -1034,7 +1034,7 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     assert.match(h.elements.app.innerHTML,/개인 할 일을 불러오는 중/);assert.doesNotMatch(h.elements.app.innerHTML,/개인 할 일 <span class="count">0/);
     personal.resolve(response({date:'2026-11-07',personal:[]}));await settle();
     assert.match(h.elements.app.innerHTML,/개인 할 일 <span class="count">0/);assert.match(h.elements.app.innerHTML,/오늘 할 일을 가볍게/);
-    assert.match(h.elements.app.innerHTML,/Teams 일정 <span class="count">확인 중/);
+    assert.match(h.elements.app.innerHTML,/학교 일정 <span class="count">확인 중/);
   }
   // Permission-pending Teams is a progress state; personal completion and creation stay usable.
   {
@@ -1346,11 +1346,11 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     assert.match(h.elements.app.innerHTML,/Still authorized schedule/);assert.doesNotMatch(h.elements.app.innerHTML,/Revoked channel schedule/);
     assert.doesNotMatch(h.elements.app.innerHTML,/Cross-channel repost/);
   }
-  // A new Classroom snapshot replaces the card without redrawing the agenda.
+  // Both sources share one school list; Classroom refresh preserves the rest of the agenda.
   {
     const oldTime = Date.UTC(2026,10,7,0,0);
     const event = {id:'classroom-event',title:'Science presentation',course:'Science',kind:'event',
-      start_date:'2026-11-09',end_date:'2026-11-10',time:'16:30',notes:'Bring your poster',
+      start_date:'2026-11-07',end_date:'2026-11-08',time:'16:30',notes:'Bring your poster',
       url:'https://classroom.google.com/c/science/p/presentation'};
     let snapshot = {captured_at:oldTime,items:[{kind:'announcement',course:'Science',title:'Old Classroom notice'}],events:[event]};
     const h = harness({overrides:{
@@ -1359,9 +1359,14 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     }});
     await settle();
     const before = h.elements.app.innerHTML;
-    const card = before.match(/<section class="card classroom-card">[\s\S]*?<\/section>/)[0];
+    const card = before.match(/<section class="card today-school-events">[\s\S]*?<\/section>/)[0];
+    assert.doesNotMatch(before,/classroom-card/);
+    assert.match(card,/학교 일정 <span class="count">2/);
+    assert.match(card,/Fixture assignment/);
+    assert.match(card,/Fixture channel · Teams/);
+    assert.equal((card.match(/data-detail="classroom-event"/g) || []).length,1);
     assert.match(card,/Science presentation/);
-    assert.match(card,/11월 9일.*11월 10일/);
+    assert.match(card,/11월 7일.*11월 8일/);
     assert.match(card,/16:30/);
     assert.doesNotMatch(card,/Old Classroom notice/);
     await h.click({detail:event.id,source:'classroom-event'});
@@ -1372,9 +1377,10 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
       {kind:'assignment',course:'Science',title:'New Classroom assignment'}
     ],events:[{...event,title:'Updated Science presentation'}]};
     await h.advance(30000);
-    assert.match(h.elements.classroomCard.outerHTML,/Updated Science presentation/);
-    assert.doesNotMatch(h.elements.classroomCard.outerHTML,/New Classroom notice|New Classroom assignment/);
-    assert.match(h.elements.classroomCard.outerHTML,/최근 동기화.*9:15/);
+    assert.match(h.elements.schoolEvents.outerHTML,/Updated Science presentation/);
+    assert.match(h.elements.schoolEvents.outerHTML,/Fixture assignment/);
+    assert.doesNotMatch(h.elements.schoolEvents.outerHTML,/New Classroom notice|New Classroom assignment|classroom-card/);
+    assert.match(h.elements.schoolEvents.outerHTML,/최근 동기화.*9:15/);
     assert.equal(h.elements.app.innerHTML,before);
     h.visibility(true);
     const requests = h.requests.length;
@@ -1384,6 +1390,12 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     await settle();
     await h.advance(0);
     assert.equal(h.requests.at(-1).url,'/api/classroom');
+    h.overrides['/api/today'] = () => unverifiedAccess();
+    await h.click({action:'refresh'});
+    await settle();
+    const pendingCard = h.elements.app.innerHTML.match(/<section class="card today-school-events">[\s\S]*?<\/section>/)[0];
+    assert.match(pendingCard,/Updated Science presentation/);
+    assert.doesNotMatch(pendingCard,/Fixture assignment|classroom-card/);
   }
   // Extraction availability never falls back to displaying announcement text.
   for (const [analysis,snapshot,message] of [
@@ -1398,7 +1410,7 @@ const filtersForm = (channels, disabled = []) => ({id:'filters-form', querySelec
     }});
     await settle();
     assert.match(h.elements.app.innerHTML,message);
-    assert.doesNotMatch(h.elements.app.innerHTML,/Raw school notice/);
+    assert.doesNotMatch(h.elements.app.innerHTML,/Raw school notice|classroom-card/);
     assert.equal(writes(h).length,0);
   }
   // My Page offers Google consent to an existing Apps Script user.
@@ -1479,7 +1491,7 @@ function harness({overrides = {}, ignoreAbort = new Set(), ignoreBodyAbort = new
       removeAttribute(name) {delete this.attributes[name];},
       replaceChildren() {this.innerHTML = '';}}];
   }));
-  elements.classroomCard = {outerHTML:''};
+  elements.schoolEvents = {outerHTML:''};
   elements.modal.close = function () {this.open = false;};
   elements.modal.showModal = function () {this.open = true;};
   const item = {id: 'fixture', source: 'teams', title: 'Fixture assignment', notes: 'Fixture notes', channel: 'Fixture channel',
@@ -1490,7 +1502,7 @@ function harness({overrides = {}, ignoreAbort = new Set(), ignoreBodyAbort = new
     setTimeout(callback, delay = 0) {const id = ++timerId; timers.set(id, {callback, at: now + Number(delay)}); return id;},
     clearTimeout(id) {timers.delete(id);},
     document: {hidden: false, documentElement: {dataset: {mode: 'school'}},
-      querySelector(selector) {return selector === '.classroom-card' ? elements.classroomCard : selector === '[data-action="sync-teams"]' ? elements['sync-button'] : selector === '[data-action="refresh"]' ? elements['refresh-button'] : elements[selector.slice(1)] || null;},
+      querySelector(selector) {return selector === '.today-school-events' ? elements.schoolEvents : selector === '[data-action="sync-teams"]' ? elements['sync-button'] : selector === '[data-action="refresh"]' ? elements['refresh-button'] : elements[selector.slice(1)] || null;},
       querySelectorAll(selector) {return selector === '[data-locked]' ? controls.filter(control => control.dataset.locked) : selector === 'button,input,select,textarea' ? controls : [];},
       addEventListener(type, handler) {listeners[type] = handler;}},
     async fetch(url, options = {}) {

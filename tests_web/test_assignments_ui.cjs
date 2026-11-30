@@ -172,6 +172,8 @@ const click=dataset=>listeners.click({target:{closest(){return {dataset};}}});
  await click({action:'classroom-analysis-confirm',enabled:'true'});
  assert.match(elements.app.innerHTML,/Extracted Classroom schedule/);
  assert.doesNotMatch(elements.app.innerHTML,/Classroom announcement/);
+ assert.doesNotMatch(elements.app.innerHTML,/classroom-card/);
+ assert.equal((elements.app.innerHTML.match(/data-detail="101:21:event"/g) || []).length,1);
  await click({action:'calendar'});
  assert.match(elements.app.innerHTML,/class="single-event classroom"[^>]*data-source="classroom-event"[^>]*>\s*<span class="single-title">Extracted Classroom schedule/);
  const classroomPost = 'https://classroom.google.com/c/course/p/notice';
